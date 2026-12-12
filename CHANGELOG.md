@@ -1,9 +1,37 @@
 # Changelog
 
 stwpatch ("Cata-ptimised"): performance and stability patch for Stormworks (stormworks64.exe,
-server64.exe), loaded as a proxy `OpenAL64.dll` (client) or `opengl32.dll` (dedicated server).
+server64.exe), loaded as a proxy `opengl32.dll` (up to 1.2.2 the client used `OpenAL64.dll`).
 The version is shown in the main-menu label (`v1.15.x 64Bit Cata-ptimised v1.2 (date)`) and at the
 top of `stwpatch.log`.
+
+## [1.3.0] - 2026-12-12
+
+### Fixed
+- **The patch no longer loaded with the game update of 11 December 2026.** The game dropped
+  OpenAL (its audio is now built into the exe), so `stormworks64.exe` never loads `OpenAL64.dll`
+  and the `OpenAL64.dll` proxy did nothing (no `stwpatch.log`). The game now loads stwpatch
+  through `opengl32.dll`, like the dedicated server already did: both exes import OPENGL32 and
+  the game ships no `opengl32.dll`.
+  - Linux / Proton: Proton loads its own built-in `opengl32` and ignores the one in the game
+    folder. `install.sh` sets the DLL override `opengl32=native,builtin` for `stormworks64.exe`
+    and `server64.exe` in the game's Proton prefix (`user.reg`, backup `user.reg.stwpatch.bak`;
+    `uninstall` removes it). No launch option needed.
+  - The installers put the old `OpenAL64_orig.dll` back as `OpenAL64.dll` (unused by the game)
+    and install `opengl32.dll` for the game and the server; `install server` is no longer needed.
+  - Every address and pattern was checked on the new build: resolver, vehicle pool,
+    narrowphase, compound split, physics, network, version label and workbench wireframe found
+    as before.
+- **Hang guard, buffer reserve**: the game's function now keeps the buffer in `rsi` instead of
+  `rdi`; the pattern accepts either and the guard copies the game's own instruction. The second
+  site (16-line interface list) no longer exists in the game: its `": empty"` lines went with
+  OpenAL.
+- **Vehicle editor symmetric delete fix**: the "selection" site's next instruction now reads
+  `[rsp+xx]` instead of `[rbp+xx]`; pattern updated, same fix.
+
+### Removed
+- The `OpenAL64.dll` build (`patch/src/openal64.def`) and `stwpatch_OpenAL64.dll` in the
+  Windows package.
 
 ## [1.2.2] - 2026-11-15
 
@@ -149,7 +177,8 @@ First release.
 - Still single-threaded in the game: Bullet's constraint solver, most of the vehicle logic,
   Lua scripts, rendering.
 
-[1.2.2]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/04f1da3...HEAD
+[1.3.0]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/4db8a60...HEAD
+[1.2.2]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/04f1da3...4db8a60
 [1.2.1]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/cd2b9b8...04f1da3
 [1.2]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/0b6b308...cd2b9b8
 [1.1]: https://github.com/CataclysmX/stormworks-patch-optimized/compare/Realese...0b6b308

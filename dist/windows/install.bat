@@ -1,14 +1,13 @@
 @echo off
 rem stwpatch installer for Windows.
-rem   install.bat                              client, Steam folder found automatically
-rem   install.bat "D:\...\Stormworks"          client, explicit game folder
-rem   install.bat "D:\...\Stormworks" server   client + dedicated server (server64.exe)
+rem   install.bat                              Steam folder found automatically
+rem   install.bat "D:\...\Stormworks"          explicit game folder
+rem Game and dedicated server both load stwpatch through opengl32.dll (the game ships none).
 rem The patch files are shipped as stwpatch_*.dll so that extracting the archive anywhere,
 rem even into the game folder, never overwrites a game file.
 setlocal EnableExtensions DisableDelayedExpansion
 set "SRC=%~dp0"
 set "GAME=%~1"
-set "MODE=%~2"
 if defined GAME goto have_game
 for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Valve\Steam" /v SteamPath 2^>nul ^| find /i "SteamPath"') do set "GAME=%%b\steamapps\common\Stormworks"
 if defined GAME set "GAME=%GAME:/=\%"
@@ -17,7 +16,7 @@ if not exist "%GAME%\stormworks64.exe" if exist "%SRC%stormworks64.exe" set "GAM
 :have_game
 if "%GAME:~-1%"=="\" set "GAME=%GAME:~0,-1%"
 if not exist "%GAME%\stormworks64.exe" goto not_found
-if not exist "%SRC%stwpatch_OpenAL64.dll" goto missing_files
+if not exist "%SRC%stwpatch_opengl32.dll" goto missing_files
 
 tasklist /fi "imagename eq stormworks64.exe" 2>nul | find /i "stormworks64.exe" >nul && goto game_running
 tasklist /fi "imagename eq server64.exe" 2>nul | find /i "server64.exe" >nul && goto game_running
@@ -25,28 +24,12 @@ tasklist /fi "imagename eq server64.exe" 2>nul | find /i "server64.exe" >nul && 
 echo Game folder: "%GAME%"
 call :steam_api_cleanup
 
-rem ---- client: OpenAL64.dll -> OpenAL64_orig.dll, then the patch as OpenAL64.dll ----
-if exist "%GAME%\OpenAL64_orig.dll" goto orig_present
-call :size "%GAME%\OpenAL64.dll"
-if %SZ% LSS 1000000 goto openal_is_patch
-ren "%GAME%\OpenAL64.dll" "OpenAL64_orig.dll"
-if errorlevel 1 goto rename_failed
-echo   OpenAL64.dll renamed to OpenAL64_orig.dll (original kept)
-goto copy_openal
-:orig_present
-call :size "%GAME%\OpenAL64_orig.dll"
-if %SZ% LSS 1000000 goto orig_is_patch
-echo   OpenAL64_orig.dll already present (original)
-:copy_openal
-copy /y "%SRC%stwpatch_OpenAL64.dll" "%GAME%\OpenAL64.dll" >nul
-if errorlevel 1 goto copy_failed
-echo   OpenAL64.dll = stwpatch
+call :openal_cleanup
 
-rem ---- dedicated server: opengl32.dll (the game ships none) ----
-if /i not "%MODE%"=="server" goto ini
+rem ---- game and dedicated server: opengl32.dll (the game ships none) ----
 copy /y "%SRC%stwpatch_opengl32.dll" "%GAME%\opengl32.dll" >nul
 if errorlevel 1 goto copy_failed
-echo   opengl32.dll = stwpatch (for server64.exe)
+echo   opengl32.dll = stwpatch (stormworks64.exe and server64.exe)
 
 :ini
 rem existing stwpatch.ini: new options added, the user's values kept (merge_ini.ps1, .bak kept)
@@ -60,7 +43,7 @@ copy /y "%SRC%stwpatch.ini" "%GAME%\stwpatch.ini" >nul
 echo.
 echo Installed. Config: stwpatch.ini   Logs: stwpatch.log, stwpatch_server.log
 echo If the game does not start: send stwpatch.log and crash.dmp from the game folder.
-echo A Steam "verify files" or a game update removes the patch: run install.bat again.
+echo If opengl32.dll disappears (antivirus, Steam "verify files"): run install.bat again.
 pause
 exit /b 0
 
@@ -68,6 +51,25 @@ rem ----------------------------------------------------------------------------
 :size
 set "SZ=%~z1"
 if not defined SZ set "SZ=0"
+exit /b 0
+
+:openal_cleanup
+rem Up to v1.2.2 stwpatch was a proxy OpenAL64.dll. The game dropped OpenAL on 2026-12-11 and no
+rem longer loads it: put the original back, or remove a proxy left without it.
+if not exist "%GAME%\OpenAL64_orig.dll" goto openal_proxy
+call :size "%GAME%\OpenAL64_orig.dll"
+if %SZ% LSS 1000000 goto openal_orig_copy
+move /y "%GAME%\OpenAL64_orig.dll" "%GAME%\OpenAL64.dll" >nul
+echo   OpenAL64.dll: original put back (unused by the game now)
+exit /b 0
+:openal_orig_copy
+del "%GAME%\OpenAL64_orig.dll"
+:openal_proxy
+if not exist "%GAME%\OpenAL64.dll" exit /b 0
+call :size "%GAME%\OpenAL64.dll"
+if %SZ% GEQ 1000000 exit /b 0
+del "%GAME%\OpenAL64.dll"
+echo   removed the old OpenAL64.dll proxy
 exit /b 0
 
 :steam_api_cleanup
@@ -85,30 +87,15 @@ exit /b 0
 
 :not_found
 echo Stormworks not found in "%GAME%".
-echo Usage: install.bat "C:\Program Files (x86)\Steam\steamapps\common\Stormworks" [server]
+echo Usage: install.bat "C:\Program Files (x86)\Steam\steamapps\common\Stormworks"
 pause
 exit /b 1
 :missing_files
-echo stwpatch_OpenAL64.dll not found next to install.bat: extract the whole archive first.
+echo stwpatch_opengl32.dll not found next to install.bat: extract the whole archive first.
 pause
 exit /b 1
 :game_running
 echo Close Stormworks (game and server) first.
-pause
-exit /b 1
-:openal_is_patch
-echo ERROR: OpenAL64.dll in the game folder is not the original (too small) and
-echo OpenAL64_orig.dll is missing: the original was overwritten.
-echo Fix: Steam ^> Stormworks ^> Properties ^> Installed files ^> Verify integrity, then run install.bat again.
-pause
-exit /b 1
-:orig_is_patch
-echo ERROR: OpenAL64_orig.dll is not the original OpenAL (too small).
-echo Fix: delete OpenAL64_orig.dll, verify the files in Steam, then run install.bat again.
-pause
-exit /b 1
-:rename_failed
-echo ERROR: could not rename OpenAL64.dll (file in use or no permission?).
 pause
 exit /b 1
 :copy_failed

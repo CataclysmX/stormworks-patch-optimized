@@ -75,10 +75,16 @@ executed on the `physics` thread.
 6. Not feasible from outside: replacing Bullet, changing the vehicle collision shapes (compounds
    of blocks), decoupling rendering from ticks.
 
-## What the patch does (`patch/`, proxy `OpenAL64.dll`)
+## What the patch does (`patch/`, proxy `opengl32.dll`)
 
-The DLL replaces `OpenAL64.dll` (the original is renamed `OpenAL64_orig.dll`, all 167 exports
-are forwarded to it). It loads before the game's CRT, with no Wine override needed.
+The DLL is an `opengl32.dll` placed in the game folder (the game ships none): its 361 exports jump
+to `System32\opengl32.dll`, resolved on first call. `stormworks64.exe` and `server64.exe` both import
+OPENGL32, so it loads before the game's CRT. Up to 1.2.2 the client used an `OpenAL64.dll` proxy;
+the game dropped OpenAL on 2026-12-11 and no longer loads that DLL.
+Under Proton the built-in `opengl32` wins over the game folder's: `install.sh` sets the DLL override
+`opengl32=native,builtin` for both exes in the game's prefix (`compatdata/573090/pfx/user.reg`;
+`WINEDLLOVERRIDES="opengl32=n,b" %command%` as a Steam launch option does the same). Plain Wine and
+Windows load it without an override.
 
 1. **Parallel vehicle tick** (`[vehicle] threads`): hook on `mm_thread_object::enqueue`
    (`0x14017d720`). The `threaded_tick_task` tasks (identified by vtable) go to a pool of N threads
@@ -139,7 +145,7 @@ for `enqueue`/`wait`, the calls they contain, the profiler through `lea 'interna
 `server64.exe` (PE ts 0x6a9a9e9e): same game code for the threads (identical bytes), Bullet compiled
 differently (profiler through `bts_enterFunc/leaveFunc` pointers, thread index at TLS+4 instead of +8,
 no per-step profiler reset → approximate phases), same structure offsets (checked one by one).
-The server doesn't import OpenAL64 → the `steam_api64.dll` proxy (same code). Output files are prefixed `stwpatch_server`.
+The server loads the same `opengl32.dll` proxy (`steam_api64.dll` is SHA-1 checked by the game: never touched). Output files are prefixed `stwpatch_server`.
 
 ## Robustness
 * `crashguard.c`: an exception handler logs code, module+offset and the stack's return addresses
@@ -337,7 +343,7 @@ mimalloc (v2.1.7) is a git submodule in `third_party/mimalloc`: clone with
 (`x86_64-w64-mingw32-gcc`) and python3:
 
 ```bash
-make -C patch all      # build/OpenAL64.dll (client) and build/opengl32.dll (server)
+make -C patch all      # build/opengl32.dll (game and dedicated server)
 make -C patch tests    # test programs (run the .exe ones with wine)
 ```
 
@@ -346,7 +352,7 @@ make -C patch tests    # test programs (run the .exe ones with wine)
 `.github/workflows/release.yml` runs on GitHub when a tag `vX.Y.Z` is pushed:
 1. checks that the tag, `STWPATCH_VERSION` (`patch/src/stwpatch.h`) and a `## [X.Y.Z]`
    section of `CHANGELOG.md` agree;
-2. builds both DLLs with Ubuntu's mingw-w64;
+2. builds the DLL with Ubuntu's mingw-w64;
 3. runs the tests that need no desktop or OpenGL (`unstick_test` natively; `narrow_test`,
    `compound_test`, `hang_guard_test` and `sampler_test` with wine);
 4. packages `stwpatch-windows.zip` (+ `.sha256`);
@@ -359,8 +365,7 @@ Actions tab) does the same without publishing and keeps the zip as an artifact o
 ## Usage
 
 ```bash
-./install.sh install      # client: OpenAL64.dll proxy (+ stwpatch.ini)
-./install.sh install server   # + dedicated server: opengl32.dll proxy (steam_api64.dll is never touched)
+./install.sh install      # opengl32.dll proxy for game + dedicated server, Proton override, stwpatch.ini
 ./install.sh status       # shows stwpatch.log
 ./install.sh uninstall    # restores the original
 python3 tools/stwmon.py 5 run.csv   # CPU per thread + RSS while you play

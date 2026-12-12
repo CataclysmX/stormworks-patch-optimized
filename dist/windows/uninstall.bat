@@ -14,7 +14,7 @@ if not exist "%GAME%\stormworks64.exe" (echo Stormworks not found in "%GAME%". &
 if not exist "%GAME%\OpenAL64_orig.dll" goto openal_done
 set "SZ=0"
 for %%F in ("%GAME%\OpenAL64_orig.dll") do set "SZ=%%~zF"
-if %SZ% LSS 1000000 (echo OpenAL64_orig.dll is not the original: verify the files in Steam. & goto openal_done)
+if %SZ% LSS 1000000 (del "%GAME%\OpenAL64_orig.dll" & goto openal_done)
 move /y "%GAME%\OpenAL64_orig.dll" "%GAME%\OpenAL64.dll" >nul && echo   OpenAL64.dll restored
 :openal_done
 if exist "%GAME%\opengl32.dll" del "%GAME%\opengl32.dll" && echo   opengl32.dll removed

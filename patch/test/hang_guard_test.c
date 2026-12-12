@@ -28,18 +28,20 @@ int patch_jump(uint8_t *at, size_t len, void *to)
 uint32_t fake_reserve(void *buf, uint32_t n);
 uint64_t fake_slot(void **slot, uint64_t *r15);
 __asm__(".text\n.p2align 4\n.globl fake_reserve\nfake_reserve:\n"
-        ".byte 0x48,0x89,0x5C,0x24,0x08\n"                 /* mov [rsp+8], rbx */
-        ".byte 0x57\n"                                     /* push rdi */
+        ".byte 0x48,0x89,0x5C,0x24,0x18\n"                 /* mov [rsp+18h], rbx */
+        ".byte 0x56\n"                                     /* push rsi */
         ".byte 0x48,0x83,0xEC,0x20\n"                      /* sub rsp, 20h */
         ".byte 0xBB,0x20,0x00,0x00,0x00\n"                 /* mov ebx, 32        <- site */
-        ".byte 0x48,0x8B,0xF9\n"                           /* mov rdi, rcx */
+        ".byte 0x48,0x8B,0xF1\n"                           /* mov rsi, rcx (rdi before 2026-12-11) */
         ".byte 0x3B,0xD3,0x76,0x06\n"                      /* cmp edx, ebx; jbe */
         ".byte 0x03,0xDB,0x3B,0xDA,0x72,0xFA\n"            /* add ebx, ebx; cmp ebx, edx; jb */
         ".byte 0x3B,0x59,0x0C\n"                           /* cmp ebx, [rcx+0ch]  (resume) */
+        ".byte 0x48,0x8B,0xC6\n"                           /* mov rax, rsi: the buffer the stub set */
+        ".byte 0x48,0x89,0x01\n"                           /* mov [rcx], rax (data = buffer itself) */
         ".byte 0x89,0xD8\n"                                /* mov eax, ebx */
-        ".byte 0x48,0x8B,0x5C,0x24,0x30\n"                 /* mov rbx, [rsp+30h] */
+        ".byte 0x48,0x8B,0x5C,0x24,0x40\n"                 /* mov rbx, [rsp+40h] */
         ".byte 0x48,0x83,0xC4,0x20\n"                      /* add rsp, 20h */
-        ".byte 0x5F,0xC3\n"                                /* pop rdi; ret */
+        ".byte 0x5E,0xC3\n"                                /* pop rsi; ret */
         ".p2align 4\n.globl fake_slot\nfake_slot:\n"
         ".byte 0x55,0x41,0x56,0x41,0x57\n"                 /* push rbp, r14, r15 */
         ".byte 0x48,0x81,0xEC,0x90,0x00,0x00,0x00\n"       /* sub rsp, 90h (16-aligned body) */
@@ -96,6 +98,7 @@ int main(void)
 
     buf_t b = { 0, 0, 0 };
     expect("reserve 5 -> 32", fake_reserve(&b, 5), 32);
+    expect("  the game's buffer register (rsi) set by the stub", b.data == (uint8_t *)&b, 1);
     expect("reserve 33 -> 64", fake_reserve(&b, 33), 64);
     expect("reserve 1000 -> 1024", fake_reserve(&b, 1000), 1024);
     expect("reserve 2^30+1 -> 2^31", fake_reserve(&b, (1u << 30) + 1), 1u << 31);

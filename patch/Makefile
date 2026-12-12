@@ -13,7 +13,7 @@ CFLAGS += -I$(MI)/include
 GIT_REV := $(shell git -C .. rev-parse --short HEAD 2>/dev/null)$(shell git -C .. diff --quiet HEAD -- patch 2>/dev/null || echo -dirty)
 CFLAGS += -DSTWPATCH_GIT='"$(GIT_REV)"'
 
-all: build/OpenAL64.dll build/opengl32.dll
+all: build/opengl32.dll
 
 $(MI)/src/static.c:
 	@echo "mimalloc is missing in third_party/mimalloc (a git submodule):"
@@ -24,12 +24,8 @@ build/mimalloc.o: $(MI)/src/static.c
 	mkdir -p build
 	$(CC) $(MIFLAGS) -c -o $@ $<
 
-# client: proxy of OpenAL64.dll (stormworks64.exe imports it, server64.exe does not)
-build/OpenAL64.dll: $(SRC) src/stwpatch.h src/openal64.def build/mimalloc.o
-	mkdir -p build
-	$(CC) $(CFLAGS) -o $@ $(SRC) build/mimalloc.o src/openal64.def $(LDFLAGS) $(LIBS)
-
-# dedicated server: proxy of opengl32.dll (steam_api64.dll is SHA-1 checked by the game: never touch it)
+# game and dedicated server: proxy of opengl32.dll, imported by both exes (the game dropped OpenAL64.dll
+# in December 2026; steam_api64.dll is SHA-1 checked by the game: never touch it)
 src/opengl32_thunks.S src/opengl32.def: src/opengl32.exports tools_gen_gl.py
 	python3 -I tools_gen_gl.py
 

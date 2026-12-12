@@ -117,10 +117,12 @@ int hang_guard_install(void)
     uint8_t *tb = g_base + text->VirtualAddress;
     size_t tn = text->Misc.VirtualSize;
 
-    /* site 1: FUN_14017ca10 + 0xa, the capacity loop (18 bytes, no rip-relative operand) */
+    /* site 1: FUN_14017ca10 + 0xa, the capacity loop (18 bytes, no rip-relative operand). The buffer
+     * register changes between builds (mov rdi, rcx up to 2026-10-29, mov rsi, rcx since 2026-12-11):
+     * its ModRM byte is a wildcard and the stub copies it. */
     static const uint8_t rpat[] = { 0xBB, 0x20, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x3B, 0xD3, 0x76, 0x06,
                                     0x03, 0xDB, 0x3B, 0xDA, 0x72, 0xFA };
-    static const uint8_t rmask[sizeof rpat] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    static const uint8_t rmask[sizeof rpat] = { 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     /* site 2: FUN_14028cb40, "object = *slot; if (!object) goto empty" then two moves (19 bytes) */
     static const uint8_t spat[] = { 0x4D, 0x8B, 0x36, 0x4D, 0x85, 0xF6, 0x0F, 0x84, 0, 0, 0, 0,
                                     0x49, 0x8B, 0x07, 0x48, 0x89, 0x45, 0x78,
@@ -130,7 +132,7 @@ int hang_guard_install(void)
     int nr, ns;
     uint8_t *r = find_once(tb, tn, rpat, rmask, sizeof rpat, &nr);
     uint8_t *s = find_once(tb, tn, spat, smask, sizeof spat, &ns);
-    if (nr != 1) r = NULL;                                                /* each site on its own: */
+    if (nr != 1 || (r[7] & 0xC7) != 0xC1) r = NULL;                       /* each site on its own; mov r64, rcx */
     if (ns != 1) s = NULL;                                                /* the server has no UI list */
     if (!r && !s) {
         log_printf("hang guard: patterns found %d and %d times (expected 1 and 1), left unchanged (game updated?)", nr, ns);
@@ -142,14 +144,16 @@ int hang_guard_install(void)
     /* reserve stub: the original loop, preceded by "request > 2^31 -> hang_guard_huge_request" */
     uint8_t *a = stubs, *p = a;
     static const uint8_t head[] = { 0xBB, 0x20, 0x00, 0x00, 0x00,         /* mov ebx, 32 */
-                                    0x48, 0x8B, 0xF9,                     /* mov rdi, rcx */
+                                    0x48, 0x8B, 0xF9,                     /* mov rdi/rsi, rcx (the game's) */
                                     0x81, 0xFA, 0x00, 0x00, 0x00, 0x80,   /* cmp edx, 0x80000000 */
                                     0x77, 0x18,                           /* ja bad (+24: past the loop and the jmp back) */
                                     0x3B, 0xD3, 0x76, 0x06,               /* cmp edx, ebx; jbe +6 */
                                     0x03, 0xDB, 0x3B, 0xDA, 0x72, 0xFA }; /* add ebx, ebx; cmp ebx, edx; jb -6 */
-    memcpy(p, head, sizeof head); p += sizeof head;
+    memcpy(p, head, sizeof head);
+    if (r) p[7] = r[7];
+    p += sizeof head;
     p = put_jmp_abs(p, r ? r + sizeof rpat : NULL);                       /* back to "cmp ebx, [rcx+0xc]" */
-    /* bad: rsp is 16-aligned here (push rdi + sub rsp, 20h after the call), caller at [rsp+28h] */
+    /* bad: rsp is 16-aligned here (push rdi/rsi + sub rsp, 20h after the call), caller at [rsp+28h] */
     *p++ = 0x8B; *p++ = 0xCA;                                             /* mov ecx, edx */
     *p++ = 0x48; *p++ = 0x8B; *p++ = 0x54; *p++ = 0x24; *p++ = 0x28;      /* mov rdx, [rsp+28h] */
     p = put_mov_rax(p, (void *)hang_guard_huge_request);

@@ -1,6 +1,8 @@
-/* Resolver for the opengl32 proxy (server injection vector, see opengl32_thunks.S).
- * server64.exe imports nothing else that can be served from its own folder: KERNEL32, USER32,
- * COMDLG32, SHELL32 and WS2_32 are KnownDLLs, and steam_api64.dll is SHA-1 checked by the game. */
+/* Resolver for the opengl32 proxy (injection vector of the game and the dedicated server, see
+ * opengl32_thunks.S). KERNEL32, USER32, GDI32, COMDLG32, ADVAPI32, SHELL32 and WS2_32 are KnownDLLs,
+ * steam_api64.dll is SHA-1 checked by the game, and stormworks64.exe no longer imports OpenAL64.dll
+ * (December 2026). Proton loads its builtin opengl32 unless told otherwise: install.sh sets
+ * opengl32=native,builtin for both exes in the game's prefix. */
 #include "stwpatch.h"
 
 static HMODULE real_gl;

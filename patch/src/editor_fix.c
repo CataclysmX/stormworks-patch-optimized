@@ -40,7 +40,7 @@ typedef struct {
 static const site_t sites[] = {
     { "selection",
       "4c 89 74 24 20 48 8b 56 08 48 8b 8e ?? ?? ?? ?? e8 ?? ?? ?? ?? 49 8b 56 58 48 8b ce e8 ?? ?? ?? ?? "
-      "44 8b 75 ??",                                                     /* mov r14d, [rbp+xx] */
+      "44 8b 74 24 ??",                          /* mov r14d, [rsp+xx] (was [rbp+xx] up to 2026-10-29) */
       { 0x4d, 0x8b, 0x76, 0x58 }, { 0x4c, 0x89, 0xf2, 0x90 } },
     { "single part",
       "48 89 7c 24 20 48 8b 56 08 48 8b 8e ?? ?? ?? ?? e8 ?? ?? ?? ?? 48 8b 57 58 48 8b ce e8 ?? ?? ?? ?? "

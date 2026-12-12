@@ -241,7 +241,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
     const char *name = strrchr(exe, '\\') ? strrchr(exe, '\\') + 1 : exe;
     int is_server = _stricmp(name, "server64.exe") == 0;
     if (!is_server && _stricmp(name, "stormworks64.exe") != 0) return TRUE;
-    /* one copy per process: both the OpenAL64 and steam_api64 proxies may be installed */
+    /* one copy per process, whatever proxy loaded it */
     if (FindAtomA("stwpatch_active")) return TRUE;          /* local atom table: per process */
     AddAtomA("stwpatch_active");
 

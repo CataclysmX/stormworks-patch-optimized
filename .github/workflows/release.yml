@@ -67,7 +67,6 @@ jobs:
           mkdir -p out/windows
           cp dist/windows/install.bat dist/windows/uninstall.bat dist/windows/merge_ini.ps1 \
              dist/windows/LISEZMOI.txt dist/windows/stwpatch.ini out/windows/
-          cp patch/build/OpenAL64.dll out/windows/stwpatch_OpenAL64.dll
           cp patch/build/opengl32.dll out/windows/stwpatch_opengl32.dll
           (cd out && zip -qr ../stwpatch-windows.zip windows)
           sha256sum stwpatch-windows.zip > stwpatch-windows.zip.sha256
