@@ -33,6 +33,11 @@ top of `stwpatch.log`.
 - The `OpenAL64.dll` build (`patch/src/openal64.def`) and `stwpatch_OpenAL64.dll` in the
   Windows package.
 
+### Build
+- GitHub releases are now published on push: every push to `master` builds and tests, and a
+  version of `patch/src/stwpatch.h` that has no release yet is published as `vX.Y.Z` (no tag to
+  push by hand).
+
 ## [1.2.2] - 2026-11-15
 
 ### Fixed

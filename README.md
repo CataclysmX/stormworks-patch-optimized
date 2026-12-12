@@ -349,18 +349,19 @@ make -C patch tests    # test programs (run the .exe ones with wine)
 
 ## Releases
 
-`.github/workflows/release.yml` runs on GitHub when a tag `vX.Y.Z` is pushed:
-1. checks that the tag, `STWPATCH_VERSION` (`patch/src/stwpatch.h`) and a `## [X.Y.Z]`
-   section of `CHANGELOG.md` agree;
+`.github/workflows/release.yml` runs on GitHub on every push to `master`:
+1. checks that `STWPATCH_VERSION` (`patch/src/stwpatch.h`) has a `## [X.Y.Z]` section in
+   `CHANGELOG.md`;
 2. builds the DLL with Ubuntu's mingw-w64;
 3. runs the tests that need no desktop or OpenGL (`unstick_test` natively; `narrow_test`,
    `compound_test`, `hang_guard_test` and `sampler_test` with wine);
 4. packages `stwpatch-windows.zip` (+ `.sha256`);
-5. publishes a release whose notes are that CHANGELOG section.
+5. if release `vX.Y.Z` does not exist yet, publishes it (tag created on the pushed commit), with
+   that CHANGELOG section as its notes. Otherwise nothing is published.
 
-To release: bump the version and the changelog, commit, then
-`git push && git tag vX.Y.Z && git push origin vX.Y.Z`. A manual run ("Run workflow" in the
-Actions tab) does the same without publishing and keeps the zip as an artifact of the run.
+To release: bump the version and the changelog, commit, `git push`. A push without a version
+bump only builds and tests. A manual run ("Run workflow" in the Actions tab) never publishes and
+keeps the zip as an artifact of the run.
 
 ## Usage
 

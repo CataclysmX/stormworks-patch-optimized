@@ -1,16 +1,20 @@
-# Automatic release: pushing a tag "vX.Y.Z" builds the DLLs, runs the tests, packages
-# stwpatch-windows.zip and publishes a GitHub release with the CHANGELOG.md section of that
-# version as its notes.
-#   1. set STWPATCH_VERSION in patch/src/stwpatch.h and add "## [X.Y.Z]" to CHANGELOG.md
-#   2. git commit, then  git tag vX.Y.Z && git push && git push origin vX.Y.Z
-# "Run workflow" (manual run, no tag) does the same without publishing: the zip is kept as an
-# artifact of the run.
+# Automatic release on push: every push to master builds the DLL and runs the tests. When the
+# version in patch/src/stwpatch.h has no GitHub release yet, it also packages
+# stwpatch-windows.zip and publishes release vX.Y.Z (the tag is created on the pushed commit)
+# with the CHANGELOG.md section of that version as its notes.
+#   to release: set STWPATCH_VERSION, add "## [X.Y.Z]" to CHANGELOG.md, commit, git push
+# A push without a version bump only builds and tests. "Run workflow" (manual run) never
+# publishes: the zip is kept as an artifact of the run.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [master]
   workflow_dispatch:
+
+concurrency:
+  group: release              # pushes in quick succession: one run at a time, none cancelled
+  cancel-in-progress: false
 
 permissions:
   contents: write          # create the release
@@ -33,16 +37,23 @@ jobs:
           x86_64-w64-mingw32-gcc --version | head -1
           wine --version
 
-      - name: Version, tag and changelog agree
+      - name: Version and changelog agree, release already published?
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v=$(sed -n 's/^#define STWPATCH_VERSION "\(.*\)"/\1/p' patch/src/stwpatch.h)
+          [ -n "$v" ] || { echo "::error::STWPATCH_VERSION not found in patch/src/stwpatch.h"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "v$v" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} but STWPATCH_VERSION is $v (patch/src/stwpatch.h)"; exit 1
-          fi
           if ! grep -q "^## \[$v\]" CHANGELOG.md; then
             echo "::error::no '## [$v]' section in CHANGELOG.md"; exit 1
+          fi
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release v$v already published: build and tests only"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$v not released yet: it will be published"
+            echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build
@@ -82,16 +93,18 @@ jobs:
           printf '\n---\nInstall: extract `stwpatch-windows.zip` anywhere and run `install.bat` (Windows), or build from source and run `./install.sh install` (Linux / Proton). See README.md.\n' >> notes.md
           cat notes.md
 
-      - name: Publish the release
-        if: github.ref_type == 'tag'
+      - name: Publish the release (new version only)
+        if: github.event_name == 'push' && steps.version.outputs.new == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" stwpatch-windows.zip stwpatch-windows.zip.sha256 \
-            --title "stwpatch ${GITHUB_REF_NAME}" --notes-file notes.md --verify-tag
+          gh release create "$TAG" stwpatch-windows.zip stwpatch-windows.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "stwpatch $TAG" --notes-file notes.md
 
       - name: Keep the package (manual run)
-        if: github.ref_type != 'tag'
+        if: github.event_name != 'push'
         uses: actions/upload-artifact@v4
         with:
           name: stwpatch-windows
